@@ -4,13 +4,46 @@
 
 ---
 
-## 1. Início Rápido
+## 1. Instalação & Início Rápido
+
+### Instalação pelo `pyproject.toml`
+
+Clone o repositório, crie e ative um ambiente virtual Python (`>= 3.10`) na pasta do projeto:
+
+```powershell
+git clone https://github.com/equipe-albatroz/AeroGA.git
+cd AeroGA
+python -m venv env
+.\env\Scripts\activate
+```
+
+Em seguida, instale o pacote e todas as dependências declaradas no `pyproject.toml`:
+
+- **Modo editável (recomendado para desenvolvimento e uso como biblioteca interna em outros scripts)**:
+  ```powershell
+  pip install -e .
+  ```
+  *(Para incluir também as ferramentas de teste e empacotamento — `pytest`, `pytest-qt` e `pyinstaller` — use `pip install -e ".[dev]"`.)*
+
+- **Instalação padrão pelo `pyproject.toml` (instala o pacote e todas as dependências sem vínculo editável)**:
+  ```powershell
+  pip install .
+  # Ou incluindo dependências de desenvolvimento (pytest + pyinstaller):
+  pip install ".[dev]"
+  ```
+
+- **Usando o AeroGA como biblioteca dentro de outro projeto/venv**:
+  ```powershell
+  # Com o ambiente virtual do seu outro projeto ativado:
+  pip install -e C:\caminho\para\AeroGA
+  ```
 
 ### Executando pelo Python
 
 ```powershell
 # Iniciar a interface gráfica (Hub de Otimização)
 .\env\Scripts\python.exe run_gui.py
+# (Ou diretamente pelo comando registrado após pip install: aeroga-hub)
 
 # Executar toda a suíte de testes automatizados (pytest)
 .\env\Scripts\python.exe -m pytest -v
