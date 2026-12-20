@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "AeroGA"
-version = "2.1.1"
+version = "3.0.0"
 authors = [
   { name="Krigor Rosa", email="krigorsilva13@gmail.com" },
 ]
-description = "Package description"
+description = "AeroGA — Single-objective Genetic Algorithm & Optimization Hub for AeroDesign (Equipe Albatroz)"
 readme = "README.md"
 requires-python = ">=3.10"
 classifiers = [
@@ -17,17 +17,25 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "matplotlib>=3.5.2",
-    "matplotlib-inline>=0.1.6",
     "numpy>=1.26.4",
     "pandas>=1.5.3",
-    "plotly==5.13.0",
-    "colorlog==6.7.0",
-    "loguru==0.6.0",
+    "scipy>=1.11.0",
     "openpyxl>=3.0.10",
-    "jinja2>=3.1.2",
-    "joblib==1.4.0",
+    "colorlog>=6.7.0",
+    "joblib>=1.4.0",
+    "PyQt6>=6.6.0",
+    "pyqtgraph>=0.13.7",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-qt>=4.4.0",
+    "pyinstaller>=6.0.0",
+]
+
+[project.scripts]
+aeroga-hub = "AeroGA.GUI.app:main"
 
 [project.urls]
 "Homepage" = "https://github.com/equipe-albatroz/AeroGA"
