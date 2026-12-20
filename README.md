@@ -1,8 +1,4 @@
-# AeroGA — Optimization Hub (Equipe Albatroz)
-
-**Algoritmo Genético customizado e Hub Gráfico de Otimização (PyQt6 + PyQtGraph) desenvolvido para projetos de AeroDesign da Equipe Albatroz.**
-
----
+# AeroGA
 
 ## 1. Instalação & Início Rápido
 
