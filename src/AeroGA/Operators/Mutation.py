@@ -1,261 +1,134 @@
-"""
-Functions dedicated to the genetic algorithm's mutation operators.
-"""
+"""Functions dedicated to the genetic algorithm's mutation operators and online control."""
+
+from __future__ import annotations
+
+import math
+import random
 
 import numpy as np
-import traceback
-import random
-import math
 
-def gaussian_mutation(individual = list, min_values = list, max_values = list, std_dev = float) -> list:
-    """Perform gaussian mutation on an individual."""
 
-    mutated_genes = []
-
+def gaussian_mutation(
+    individual: list, min_values: list, max_values: list, std_dev: float
+) -> list[float]:
+    """Perform gaussian mutation on a normalized individual."""
+    mutated_genes: list[float] = []
     for i in range(len(individual)):
-        if isinstance(individual[i], int):
-            mutated_gene = int(min(max(round(random.gauss(individual[i], std_dev)), min_values[i]), max_values[i]))
-        else:
-            mutated_gene = round(min(max(random.gauss(individual[i], std_dev),min_values[i]), max_values[i]),4)
-        mutated_genes.append(mutated_gene)
-
+        if max_values[i] == min_values[i]:
+            mutated_genes.append(float(min_values[i]))
+            continue
+        mutated = random.gauss(float(individual[i]), float(std_dev))
+        mutated = min(max(mutated, float(min_values[i])), float(max_values[i]))
+        mutated_genes.append(round(mutated, 4))
     return mutated_genes
 
-def polynomial_mutation(individual, min_values, max_values, eta) -> list:
+
+def polynomial_mutation(
+    individual: list, min_values: list, max_values: list, eta: float
+) -> list[float]:
     """Perform polynomial mutation on an individual with relative adjustments."""
-    
-    mutated_genes = []
+    mutated_genes: list[float] = []
+    eta_val = max(0.1, float(eta))
 
     for i in range(len(individual)):
-        try:
+        lo = float(min_values[i])
+        hi = float(max_values[i])
+        if hi == lo:
+            mutated_genes.append(lo)
+            continue
 
-            if max_values[i] == min_values[i]:  
-                mutated_genes.append(min_values[i])
-                continue
+        val = min(max(float(individual[i]), lo), hi)
+        probability = (val - lo) / (hi - lo)
 
-            probability = (individual[i] - min_values[i]) / (max_values[i] - min_values[i])
+        if 0.0 <= probability < 0.5:
+            base = max(0.0, 2.0 * probability)
+            delta = base ** (1.0 + eta_val + random.uniform(0.0, 1.0)) - 1.0
+        else:
+            base = max(0.0, 2.0 * (hi - val) / (hi - lo))
+            delta = 1.0 - base ** (1.0 + eta_val + random.uniform(0.0, 1.0))
 
-            if 0 <= probability < 0.5:
-                base = 2 * probability
-                if base >= 0:
-                    delta = base ** (1 + (eta + random.uniform(0, 1))) - 1
-                else:
-                    delta = 0
-            else:
-                base = 2 * (max_values[i] - individual[i]) / (max_values[i] - min_values[i])
-                if base >= 0:
-                    delta = 1 - base ** (1 + (eta + random.uniform(0, 1)))
-                else:
-                    delta = 0
-
-            mutated_gene = round(max(min_values[i], min(individual[i] + delta, max_values[i])), 4)
-
-            mutated_genes.append(mutated_gene)
-
-        except Exception as e:
-            print(f"Erro inesperado na posição {i}: {e}")
-            print(traceback.format_exc())  # Exibe traceback completo para depuração
-            mutated_genes.append(min_values[i])  # Usa o valor válido
+        mutated_gene = round(max(lo, min(val + delta, hi)), 4)
+        mutated_genes.append(mutated_gene)
 
     return mutated_genes
 
 
 def online_parameter(online_control: bool, num_generations: int, mutation_prob: float):
-    """Calculate the probability for crossover and mutation each generation, the values respscts a exponencial function, that for mutation
-       decreases each generation and increases for crossover. If online control is False than it is used the fixed parameters. 
-    
-        # MUTPB_LIST: Mutation Probability
-        # CXPB_LIST: Crossover Probability
-    """
+    """Calculate mutation and crossover probability schedules per generation."""
+    crossover_prob = 1.0
+    n_gens = max(1, int(num_generations))
 
-    crossover_prob = 1
-
-    if online_control:
-        line_x = np.linspace(start=1, stop=50, num=num_generations)
-        MUTPB_LIST = (-(np.log10(line_x) - np.log10(line_x[0]))/(np.log10(line_x[-1]) - np.log10(line_x[0])) + 1) * mutation_prob
-        
-        # line_x = np.linspace(start=1, stop=5, num=num_generations)
-        # CXPB_LIST = (np.log10(line_x) - np.log10(line_x[0]))/(np.log10(line_x[-1]) - np.log10(line_x[0]))
-        CXPB_LIST = [crossover_prob]*num_generations
+    if online_control and n_gens > 1:
+        line_x = np.linspace(start=1.0, stop=50.0, num=n_gens)
+        denom = np.log10(line_x[-1]) - np.log10(line_x[0])
+        MUTPB_LIST = (-(np.log10(line_x) - np.log10(line_x[0])) / denom + 1.0) * mutation_prob
+        CXPB_LIST = [crossover_prob] * n_gens
     else:
-        MUTPB_LIST = [mutation_prob]*num_generations
-        CXPB_LIST = [crossover_prob]*num_generations
-    
+        MUTPB_LIST = [float(mutation_prob)] * n_gens
+        CXPB_LIST = [crossover_prob] * n_gens
+
     return MUTPB_LIST, CXPB_LIST
 
 
-def online_expected_diversity(online_control = bool, current_generation = int, max_generations = int, current_diversity = float, old_mut_param = dict, func = str, std_dev_offline = float, eta_offline = int):
-    """Model the relationship between the number of generations and diversity."""
-    
+def compute_expected_diversity(
+    current_generation: int, max_generations: int, func: str = "inverse_sigmoidal"
+) -> float:
+    """Return the target diversity curve value for ``current_generation``."""
+    max_g = max(1, int(max_generations))
+    generation = max(0, min(current_generation, max_g))
+    midpoint = max_g / 2.0
+    steepness = 0.1
+
+    if func == "sigmoidal":
+        return 1.0 / (1.0 + math.exp(-steepness * (generation - midpoint)))
+    elif func == "inverse_sigmoidal":
+        return 1.0 - (1.0 / (1.0 + math.exp(-steepness * (generation - midpoint))))
+    elif func == "linear":
+        return max(0.0, 1.0 - (generation / max_g))
+    else:
+        return 1.0 - (1.0 / (1.0 + math.exp(-steepness * (generation - midpoint))))
+
+
+def online_expected_diversity(
+    online_control: bool,
+    current_generation: int,
+    max_generations: int,
+    current_diversity: float,
+    old_mut_param: dict,
+    func: str,
+    std_dev_offline: float,
+    eta_offline: int,
+) -> tuple[float, int, dict]:
+    """Adapt mutation parameters (std_dev, eta) based on expected vs. current diversity."""
     if online_control:
-        generation = max(0, min(current_generation, max_generations))
-        midpoint = max_generations / 2.0 # Adjusts the parameters of the sigmoidal function
-        steepness = 0.1  # You can adjust this value to control the steepness of the curve
-        
-        # functions to control diversity
-        if func == 'sigmoidal':
-            expected_diversity = 1 / (1 + math.exp(-steepness * (generation - midpoint)))
-        elif func == 'inverse_sigmoidal':
-            expected_diversity = 1 - (1 / (1 + math.exp(-steepness * (generation - midpoint))))
-        elif func == 'linear':
-            expected_diversity = 1 + (-1 / max_generations) * generation
-        
-        if current_generation == 0:
+        expected_diversity = compute_expected_diversity(current_generation, max_generations, func)
+        eps = 1e-6
+
+        if current_generation == 0 or not old_mut_param["std_dev"]:
             std_dev = random.uniform(0.05, 0.2)
             eta = random.randint(5, 20)
         else:
+            prev_std = max(0.01, float(old_mut_param["std_dev"][-1]))
+            prev_eta = max(1, int(old_mut_param["eta"][-1]))
+
             if current_diversity < expected_diversity:
-                std_dev = abs(old_mut_param["std_dev"][current_generation-1] + old_mut_param["std_dev"][current_generation-1]*(current_diversity/expected_diversity))
-                eta = int(abs(old_mut_param["eta"][current_generation-1] + old_mut_param["eta"][current_generation-1]*(current_diversity/expected_diversity)))
+                ratio = current_diversity / max(expected_diversity, eps)
+                std_dev = abs(prev_std + prev_std * ratio)
+                eta = int(round(abs(prev_eta + prev_eta * ratio)))
             elif current_diversity > expected_diversity:
-                std_dev = abs(old_mut_param["std_dev"][current_generation-1] - old_mut_param["std_dev"][current_generation-1]*(expected_diversity/current_diversity))
-                eta = int(abs(old_mut_param["eta"][current_generation-1] - old_mut_param["eta"][current_generation-1]*(expected_diversity/current_diversity)))
-            elif current_diversity == expected_diversity:
-                std_dev = old_mut_param["std_dev"][current_generation-1]
-                eta = int(old_mut_param["eta"][current_generation-1])
+                ratio = expected_diversity / max(current_diversity, eps)
+                std_dev = abs(prev_std - prev_std * ratio)
+                eta = int(round(abs(prev_eta - prev_eta * ratio)))
+            else:
+                std_dev = prev_std
+                eta = prev_eta
 
-        std_dev = min(std_dev, 0.2)
-        eta = min(eta, 20)
+        std_dev = max(0.01, min(std_dev, 0.2))
+        eta = max(1, min(eta, 20))
     else:
-        std_dev = std_dev_offline
-        eta = eta_offline
+        std_dev = float(std_dev_offline)
+        eta = int(eta_offline)
 
-    old_mut_param["std_dev"].append(std_dev); old_mut_param["eta"].append(eta)
+    old_mut_param["std_dev"].append(std_dev)
+    old_mut_param["eta"].append(eta)
     return std_dev, eta, old_mut_param
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-#     """
-# Functions dedicated to the genetic algorithm's mutation operators.
-# """
-
-# import numpy as np
-# import random
-# import math
-# from AeroGA.Classes.Error import ErrorType
-
-# def gaussian_mutation(individual = list, min_values = list, max_values = list, std_dev = float):
-#     """Perform gaussian mutation on an individual."""
-
-#     try:
-#         mutated_genes = []
-
-#         for i in range(len(individual)):
-#             # mutated_gene = round(min(max(random.gauss(individual[i], std_dev),min_values[i]), max_values[i]),4)
-#             mutated_gene = individual[i] + random.gauss(0, std_dev) * (max_values[i] - min_values[i])
-#             mutated_genes.append(mutated_gene)
-
-#         return mutated_genes
-#     except Exception as e:
-#         error = ErrorType("ValueError", str(e), 'gaussian_mutation')
-#         return error.message
-
-# def polynomial_mutation(individual, min_values, max_values, eta):
-#     """Perform polynomial mutation on an individual with relative adjustments."""
-#     try:
-#         mutated_genes = []
-
-#         for i in range(len(individual)):
-#             if max_values[i] != min_values[i]:  # Garante que há uma faixa válida para mutação
-                
-#                 if individual[i] < 0.5:
-#                     delta = (2 * individual[i]) ** (1 + (eta + random.uniform(0,1))) - 1
-#                 else:
-#                     delta = 1 - (2 * (1 - individual[i])) ** (1 + (eta + random.uniform(0,1)))
-
-#                 # O novo gene já está no intervalo normalizado [0,1]
-#                 mutated_gene = individual[i] + delta
-
-#                 # Garante que está dentro dos limites de normalização
-#                 mutated_gene = max(0, min(mutated_gene, 1))
-
-#                 # Arredondamento adequado
-#                 mutated_gene = round(mutated_gene, 4)
-#             else:
-#                 mutated_gene = individual[i]  # Sem mutação se min == max
-
-#             mutated_genes.append(mutated_gene)
-        
-#         return mutated_genes
-#     except Exception as e:
-#         return f"Error in polynomial_mutation: {str(e)}"
-
-# def online_parameter(online_control = bool, num_generations = int):
-#     """Calculate the probability for crossover and mutation each generation, the values respscts a exponencial function, that for mutation
-#        decreases each generation and increases for crossover. If online control is False than it is used the fixed parameters. 
-    
-#         # MUTPB_LIST: Mutation Probability
-#         # CXPB_LIST: Crossover Probability
-#     """
-
-#     mutation_prob = 0.3
-#     crossover_prob = 1
-
-#     try:
-#         if online_control:
-#             line_x = np.linspace(start=1, stop=50, num=num_generations)
-#             MUTPB_LIST = (-(np.log10(line_x) - np.log10(line_x[0]))/(np.log10(line_x[-1]) - np.log10(line_x[0])) + 1) * mutation_prob
-            
-#             # line_x = np.linspace(start=1, stop=5, num=num_generations)
-#             # CXPB_LIST = (np.log10(line_x) - np.log10(line_x[0]))/(np.log10(line_x[-1]) - np.log10(line_x[0]))
-#             CXPB_LIST = [crossover_prob]*num_generations
-#         else:
-#             MUTPB_LIST = [mutation_prob]*num_generations
-#             CXPB_LIST = [crossover_prob]*num_generations
-        
-#         return MUTPB_LIST, CXPB_LIST
-#     except Exception as e:
-#         error = ErrorType("ValueError", str(e), 'online_parameter')
-#         return error.message
-
-# def online_expected_diversity(current_generation = int, max_generations = int, current_diversity = float, old_mut_param = dict, func = str):
-#     """Model the relationship between the number of generations and diversity."""
-    
-#     try:
-#         generation = max(0, min(current_generation, max_generations))
-#         midpoint = max_generations / 2.0 # Adjusts the parameters of the sigmoidal function
-#         steepness = 0.1  # You can adjust this value to control the steepness of the curve
-        
-#         # functions to control diversity
-#         if func == 'sigmoidal':
-#             expected_diversity = 1 / (1 + math.exp(-steepness * (generation - midpoint)))
-#         elif func == 'inverse_sigmoidal':
-#             expected_diversity = 1 - (1 / (1 + math.exp(-steepness * (generation - midpoint))))
-#         elif func == 'linear':
-#             expected_diversity = 1 + (-1 / max_generations) * generation
-        
-#         if current_generation == 0:
-#             std_dev = random.uniform(0.1, 0.3)
-#             eta = random.randint(10, 20)
-#         else:
-#             if current_diversity < expected_diversity:
-#                 std_dev = abs(old_mut_param["std_dev"][current_generation-1] + old_mut_param["std_dev"][current_generation-1]*(current_diversity/expected_diversity))
-#                 eta = abs(old_mut_param["eta"][current_generation-1] + old_mut_param["eta"][current_generation-1]*(current_diversity/expected_diversity))
-#             elif current_diversity > expected_diversity:
-#                 std_dev = abs(old_mut_param["std_dev"][current_generation-1] - old_mut_param["std_dev"][current_generation-1]*(expected_diversity/current_diversity))
-#                 eta = abs(old_mut_param["eta"][current_generation-1] - old_mut_param["eta"][current_generation-1]*(expected_diversity/current_diversity))
-#             elif current_diversity == expected_diversity:
-#                 std_dev = old_mut_param["std_dev"][current_generation-1]
-#                 eta = old_mut_param["eta"][current_generation-1]
-
-#         old_mut_param["std_dev"].append(std_dev); old_mut_param["eta"].append(eta)
-#         return std_dev, eta, old_mut_param
-#     except Exception as e:
-#         error = ErrorType("ValueError", str(e), 'online_expected_diversity')
-#         return error.message

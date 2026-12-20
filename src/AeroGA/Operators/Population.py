@@ -1,42 +1,29 @@
-"""
-Functions dedicated to creating and manipulating the population.
-"""
+"""Functions dedicated to creating and manipulating the population."""
 
-from statistics import mean
-from .. import settings
+from __future__ import annotations
+
 import random
-import copy
 
-# #####################################################################################
-# #################################### Init Pop #######################################
-# #####################################################################################
+from .. import settings
 
-# define the genetic algorithm functions
-def generate_population(size = int, num_variables = int, min_values = list, max_values = list) -> list[list]:
-    """Generate a population of random genes."""
 
-    population = [[round(random.uniform(min_values[i], max_values[i]),4) if isinstance(min_values[i],float) else random.randint(min_values[i], max_values[i]) for i in range(num_variables)] for _ in range(size)]
-    return population
-
-def generate_population_normalized(size = int, num_variables = int, min_values = list, max_values = list)-> list[list]:
-    """Generate a population of normalized random genes."""
-
-    population = []
+def generate_population_normalized(
+    size: int, num_variables: int, min_values: list, max_values: list
+) -> list[list[float]]:
+    """Generate a population of random genes normalized to [0, 1]."""
+    population: list[list[float]] = []
     for _ in range(size):
-        individual = []
+        individual: list[float] = []
         for i in range(num_variables):
-            if isinstance(min_values[i], float):
-                gene = random.uniform(min_values[i], max_values[i])
-            else:
-                gene = random.randint(min_values[i], max_values[i])
-            
             if min_values[i] == max_values[i]:
-                normalized_gene = min_values[i]  # Atribui o valor mínimo diretamente
+                normalized_gene = 0.0
             else:
+                if isinstance(min_values[i], float) or isinstance(max_values[i], float):
+                    gene = random.uniform(min_values[i], max_values[i])
+                else:
+                    gene = random.randint(int(min_values[i]), int(max_values[i]))
                 normalized_gene = (gene - min_values[i]) / (max_values[i] - min_values[i])
-            
-            individual.append(round(normalized_gene, 4))
-        
+            individual.append(round(float(normalized_gene), 4))
         population.append(individual)
     return population
 
@@ -96,8 +83,9 @@ def create_new_population(population: list, fitness_values: list, elite_count: i
     
     return new_population, elite_fit_glob, elite_pop_glob
 
-def check_population_validity(population: list):
-    """ Check if pop is correct. """
+
+def check_population_validity(population: list) -> bool:
+    """Check if every gene in the population is a valid int or float."""
     for individuo in population:
         if not all(isinstance(valor, (int, float)) for valor in individuo):
             settings.log.error("There is an invalid type within the population.")
@@ -105,45 +93,30 @@ def check_population_validity(population: list):
     return True
 
 
-# #####################################################################################
-# ################################## Normalization ####################################
-# #####################################################################################
-
-def denormalize_individual(individual = list, min_values = list, max_values = list, classe = str) -> list:
-    """Denormalize the genes of an individual."""
-
-    denormalized_individual = []
+def denormalize_individual(
+    individual: list, min_values: list, max_values: list, classe: str = "default"
+) -> list:
+    """Denormalize a single individual from [0, 1] back to physical variable bounds."""
+    rounding_value = 6 if str(classe).strip().lower() == "regular" else 4
+    denormalized: list = []
 
     for i in range(len(individual)):
-
-        if classe == "default" or "Micro":
-            rounding_value = 4
-        elif classe == "Regular":
-            rounding_value = 6
-        if isinstance(min_values[i], int):
-            denormalized_gene = int(round((individual[i] * (max_values[i] - min_values[i])) + min_values[i]))
+        raw_value = (individual[i] * (max_values[i] - min_values[i])) + min_values[i]
+        # Clamp within physical bounds to prevent floating-point drift
+        raw_value = max(min_values[i], min(raw_value, max_values[i]))
+        if isinstance(min_values[i], int) and isinstance(max_values[i], int):
+            denormalized.append(int(round(raw_value)))
         else:
-            denormalized_gene = round((individual[i] * (max_values[i] - min_values[i])) + min_values[i], rounding_value)
-
-        denormalized_individual.append(denormalized_gene)
-    return denormalized_individual
+            denormalized.append(round(float(raw_value), rounding_value))
+    return denormalized
 
 
-def denormalize_population(population = list, min_values = list, max_values = list, classe = str) -> list[list]:
+def denormalize_population(
+    population: list, min_values: list, max_values: list, classe: str = "default"
+) -> list[list]:
     """Denormalize the entire population."""
+    return [denormalize_individual(ind, min_values, max_values, classe) for ind in population]
 
-    denormalized_population = []
-
-    for individual in population:
-        denormalized_individual = denormalize_individual(individual, min_values, max_values, classe)
-        denormalized_population.append(denormalized_individual)
-    
-    return denormalized_population
-    
-
-# #####################################################################################
-# ############################### Populating history ##################################
-# #####################################################################################
 
 def init_history():
     values_gen = {"best_fit":[],"avg_fit":[],"metrics":[]}

@@ -1,38 +1,23 @@
-################################################
-################ Ignorar pastas ################
-################################################
-src\AeroGA.egg-info\
-__pycache__
-Results_AeroGA
-Resultados
-img
-env
-
-################################################
-########## Ignorar o arquivo de teste ##########
-################################################
-test.ipynb
-test.py
-AeroGA_old.py
-results.xlsx
-AeroGA_copy.py
-AeroGA_copy copy.py
-AeroGA copy.py
-
-################################################
-########### Ignorar tipos de arquivo ###########
-################################################
-*.egg-info
+# Python & Virtual Environments
+__pycache__/
 *.pyc
-*.xlsx
-*.txt
-.ipynb_checkpoints
-*.log
-*.jpg
-*.ipynb
+*.pyo
+*.egg-info/
+src/AeroGA.egg-info/
+env/
+.venv/
+.pytest_cache/
 
-################################################
-############ Ignorar html do report ############
-################################################
-report.html
-parallel_plot.html
+# PyInstaller & Installer Build Outputs
+build/
+dist/
+installer/*.exe
+
+# Runtime Generated Data
+Logs/
+Profiles/
+Results_AeroGA/
+*.log
+*.xlsx
+*.ipynb
+.ipynb_checkpoints/

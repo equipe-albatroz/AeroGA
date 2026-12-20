@@ -1,19 +1,30 @@
+"""Validation helpers for AeroGA bounds and parameters."""
+
+from __future__ import annotations
+
 from .. import settings
 
 
-def check_bounds(max_values: list = None, min_values: list = None):
-    """
-    Checking if num_varialbes matches the lb and ub sizes
-    """
+def check_bounds(max_values: list | None = None, min_values: list | None = None) -> None:
+    """Validate that lower and upper bounds are well-formed and consistent."""
+    if not min_values or not max_values:
+        msg = "Bounds inconsistency: min_values and max_values must be non-empty lists."
+        settings.log.critical(msg)
+        raise ValueError(msg)
 
     if len(max_values) != len(min_values):
-        settings.log.critical("There is an inconsistency in the bounds: Between the size of lower and upper bounds")
-        return dict(error = 1)
-    
-    for i in range(len(max_values)):
-        if max_values[i] < min_values[i]:
-            settings.log.critical("There is an inconsistency in the bounds: Upper bound - {max_values[i]} is lower then the lower bounds - {min_values[i]}")
-            return dict(error = 1)
-        
-    pass
-    
+        msg = (
+            f"Bounds inconsistency: len(min_values)={len(min_values)} "
+            f"!= len(max_values)={len(max_values)}."
+        )
+        settings.log.critical(msg)
+        raise ValueError(msg)
+
+    for i, (lb, ub) in enumerate(zip(min_values, max_values)):
+        if ub < lb:
+            msg = (
+                f"Bounds inconsistency at variable {i}: "
+                f"upper bound ({ub}) is lower than lower bound ({lb})."
+            )
+            settings.log.critical(msg)
+            raise ValueError(msg)

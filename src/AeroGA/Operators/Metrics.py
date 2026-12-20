@@ -1,29 +1,28 @@
-"""
-Functions dedicated to calculating the performance metrics of the ga population.
-"""
+"""Functions dedicated to calculating the performance metrics of the GA population."""
 
-from AeroGA.Classes.Individual import Individual
+from __future__ import annotations
 
-def diversity_metric(population = list) -> float:
-    """Calculate the normalized average distance between individuals in the population."""
-    
+import numpy as np
+
+
+def diversity_metric(population: list) -> float:
+    """Calculate the normalized average L1 distance between individuals in the population."""
     if not population or len(population) < 2:
         return 0.0
 
-    total_distance = 0
-    max_possible_distance = 0
+    arr = np.asarray(population, dtype=float)
+    if arr.ndim != 2 or arr.shape[1] == 0:
+        return 0.0
 
-    for i in range(len(population)):
-        for j in range(i + 1, len(population)):
-            ind1 = Individual(population[i])
-            ind2 = Individual(population[j])
-            total_distance += sum(abs(ind1.genes[k] - ind2.genes[k]) for k in range(len(ind1.genes)))
-            max_possible_distance += max(abs(ind1.genes[k] - ind2.genes[k]) for k in range(len(ind1.genes)))
+    n, d = arr.shape
+    iu = np.triu_indices(n, k=1)
+    pair_diffs = np.abs(arr[iu[0]] - arr[iu[1]])
 
-    # Calculate normalized average distance
-    if max_possible_distance == 0:
-        normalized_average_distance = 0.0
-    else:
-        normalized_average_distance = total_distance / ((len(population[0])/2.45)*max_possible_distance)
+    total_distance = float(pair_diffs.sum())
+    max_possible_distance = float(pair_diffs.max(axis=1).sum())
 
-    return round(normalized_average_distance, 4)
+    if max_possible_distance == 0.0:
+        return 0.0
+
+    normalized_average_distance = total_distance / ((d / 2.45) * max_possible_distance)
+    return round(float(normalized_average_distance), 4)
