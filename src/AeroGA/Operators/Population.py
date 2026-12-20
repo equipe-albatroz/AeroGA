@@ -27,72 +27,60 @@ def generate_population_normalized(
         population.append(individual)
     return population
 
+# #####################################################################################
+# ################################## New Population ###################################
+# #####################################################################################
 
-def create_new_population(
-    population: list,
-    fitness_values: list,
-    elite_count: int,
-    penalization_list: list,
-    elite: str,
-    elite_fit_glob: list | None,
-    elite_pop_glob: list | None,
-    generation: int,
-    population_size: int,
-) -> tuple[list, list | None, list | None]:
-    """Create the initial next-generation list populated with elite individuals."""
-    new_population: list[list[float]] = []
-    if elite_count <= 0 or not population or not fitness_values:
-        return new_population, elite_fit_glob, elite_pop_glob
+def create_new_population(population: list, fitness_values: list, elite_count: int, penalization_list: list, elite: str, elite_fit_glob: list, elite_pop_glob: list, generation: int, population_size: int):
+    new_population = []
+    elite_count_gen = 0
 
-    paired = sorted(zip(population, fitness_values), key=lambda x: x[1])
-    population_sorted = [list(ind) for ind, _ in paired]
-    fitness_values_sorted = [fit for _, fit in paired]
+    population_sorted, fitness_values_sorted = zip(*sorted(zip(population, fitness_values), key=lambda x: x[1]))
 
-    penalty_threshold = min(penalization_list) if penalization_list else float("inf")
-    valid_pairs = [
-        (ind, fit)
-        for ind, fit in zip(population_sorted, fitness_values_sorted)
-        if fit < penalty_threshold
-    ]
+    if elite_count != 0 and fitness_values_sorted and penalization_list and mean(fitness_values_sorted) < min(penalization_list):
+        if elite == "global":
+            elite_pop, elite_fit = [], []
+            
+            for ind, fit in zip(population_sorted, fitness_values_sorted):
+                if len(elite_pop) < elite_count and ind not in elite_pop:
+                    elite_pop.append(ind)
+                    elite_fit.append(fit)
 
-    if not valid_pairs:
-        # Keep previous global elite if available; otherwise return empty
-        if elite == "global" and elite_pop_glob:
-            return [list(ind) for ind in elite_pop_glob[:elite_count]], elite_fit_glob, elite_pop_glob
-        return new_population, elite_fit_glob, elite_pop_glob
+            if generation == 0:
+                new_population = elite_pop[:]
+                elite_pop_glob = elite_pop[:]
+                elite_fit_glob = elite_fit[:]
+            else:
+                for j in range(len(elite_fit)):
+                    if elite_fit[j] < max(elite_fit_glob) and elite_fit[j] not in elite_fit_glob:
+                        idx = elite_fit_glob.index(max(elite_fit_glob))
+                        elite_fit_glob[idx] = elite_fit[j]
+                        elite_pop_glob[idx] = elite_pop[j]
+                new_population = elite_pop_glob[:]
 
-    if elite == "global":
-        elite_pop: list[list[float]] = []
-        elite_fit: list[float] = []
-        for ind, fit in valid_pairs:
-            if len(elite_pop) < elite_count and ind not in elite_pop:
-                elite_pop.append(list(ind))
-                elite_fit.append(fit)
+            # print("Elite_glob_pop: ", new_population)
 
-        if elite_pop_glob is None or elite_fit_glob is None or generation == 0:
-            elite_pop_glob = [list(ind) for ind in elite_pop]
-            elite_fit_glob = list(elite_fit)
-        else:
-            for ind, fit in zip(elite_pop, elite_fit):
-                if len(elite_pop_glob) < elite_count:
-                    if ind not in elite_pop_glob:
-                        elite_pop_glob.append(list(ind))
-                        elite_fit_glob.append(fit)
-                elif fit < max(elite_fit_glob) and ind not in elite_pop_glob:
-                    idx = elite_fit_glob.index(max(elite_fit_glob))
-                    elite_fit_glob[idx] = fit
-                    elite_pop_glob[idx] = list(ind)
+        elif elite == "local":
+            elite_pop, elite_fit = [], []
+            
+            count_lst = list({x for x in fitness_values_sorted if fitness_values_sorted.count(x)})
+            for penality in penalization_list:
+                if penality in count_lst:
+                    del count_lst[count_lst.index(penality)]
+            count = len(count_lst)
 
-        new_population = [list(ind) for ind in elite_pop_glob[: min(elite_count, population_size)]]
+            if count < elite_count: 
+                elite_count_gen = count
+            else:
+                elite_count_gen = elite_count
+            
+            for ind, fit in zip(population_sorted, fitness_values_sorted):
+                if len(elite_pop) < elite_count_gen and ind not in elite_pop:
+                    elite_pop.append(ind)
+                    elite_fit.append(fit)
 
-    elif elite == "local":
-        max_elites = min(elite_count, population_size)
-        for ind, _ in valid_pairs:
-            if len(new_population) >= max_elites:
-                break
-            if ind not in new_population:
-                new_population.append(list(ind))
-
+            new_population = elite_pop[:]
+    
     return new_population, elite_fit_glob, elite_pop_glob
 
 
@@ -131,11 +119,10 @@ def denormalize_population(
 
 
 def init_history():
-    """Initialize optimization tracking dictionaries."""
-    values_gen = {"best_fit": [], "avg_fit": [], "metrics": [], "expected_diversity": []}
-    history = {"ind": [], "ind_norm": [], "gen": [], "fit": [], "score": []}
-    history_valid = {"ind": [], "ind_norm": [], "gen": [], "fit": [], "score": []}
-    best_individual = {"ind": [], "fit": []}
-    old_mut_param = {"std_dev": [], "eta": []}
-    tabu_List: list = []
+    values_gen = {"best_fit":[],"avg_fit":[],"metrics":[]}
+    history = {"ind":[], "ind_norm":[],"gen":[],"fit":[],"score":[]}
+    history_valid = {"ind":[], "ind_norm":[], "gen":[],"fit":[],"score":[]}
+    best_individual = {"ind":[],"fit":[]}
+    old_mut_param = {"std_dev":[],"eta":[]}
+    tabu_List = []
     return values_gen, history, history_valid, best_individual, old_mut_param, tabu_List
